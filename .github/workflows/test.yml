@@ -1,9 +1,21 @@
 name: Test wheels
-on: [push, pull_request]
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['**']
+  workflow_dispatch:
+
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -22,6 +34,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - run: python -m pip install build
       - run: python -m build
       - name: Install the wheel and run the suite
@@ -29,6 +43,7 @@ jobs:
         run: |
           wheel=(dist/*.whl)
           python -m pip install "${wheel[0]}[test]"
+          python -m pip check
           python -I -m pytest -q tests
       - name: Check the example project
         shell: bash
